@@ -1,0 +1,21 @@
+database:
+  type: MONGODB
+  mysql:
+    host: localhost
+    port: 3306
+    database: magnusdb
+    username: root
+    password: password
+    useSSL: false
+  mongodb:
+    connection-string: mongodb://localhost:27017
+    database: magnusdb
+  sqlite:
+    file: database.db
+
+discord:
+  enabled: false
+  bot-token: YOUR_BOT_TOKEN_HERE
+  guild-id: YOUR_GUILD_ID_HERE
+  channel-id: YOUR_CHANNEL_ID_HERE
+  language: th

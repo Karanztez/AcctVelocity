@@ -1,0 +1,11 @@
+{
+  "join_message_title": "{player} เข้าสู่เครือข่าย!",
+  "join_message_description": "ยินดีต้อนรับเข้าสู่เซิร์ฟเวอร์!",
+  "join_message_color": "#00FF00",
+  "leave_message_title": "{player} ออกจากเครือข่าย!",
+  "leave_message_description": "แล้วพบกันใหม่นะ!",
+  "leave_message_color": "#FF0000",
+  "leave_message_with_reason_title": "{player} ถูกตัดการเชื่อมต่อ!",
+  "leave_message_with_reason_description": "เหตุผล: {reason}",
+  "leave_message_with_reason_color": "#FFA500"
+}

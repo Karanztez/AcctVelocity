@@ -1,0 +1,10 @@
+{
+  "id": "acct",
+  "name": "AcctVelocity",
+  "version": "${version}",
+  "main": "acct.AcctVelocity",
+  "authors": [
+    "kr"
+  ],
+  "dependencies": []
+}

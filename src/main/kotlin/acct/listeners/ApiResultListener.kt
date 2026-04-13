@@ -1,0 +1,83 @@
+package acct.listeners
+
+import AcctAPI.api.PlayerAccount
+import acct.AcctVelocity
+import acct.manager.PendingRequestManager
+import com.velocitypowered.api.event.Subscribe
+import com.velocitypowered.api.event.connection.PluginMessageEvent
+import com.velocitypowered.api.proxy.ServerConnection
+import java.io.ByteArrayInputStream
+import java.io.DataInputStream
+import java.util.*
+import java.util.concurrent.CompletableFuture
+
+class ApiResultListener {
+
+    @Subscribe
+    fun onPluginMessage(event: PluginMessageEvent) {
+        if (event.identifier != AcctVelocity.API_CHANNEL) return
+        if (event.source !is ServerConnection) return
+
+        val stream = DataInputStream(ByteArrayInputStream(event.data))
+        try {
+            val subChannel = stream.readUTF()
+            val requestIdStr = stream.readUTF()
+
+            if (requestIdStr == "FIRE_AND_FORGET") return
+
+            val requestId = UUID.fromString(requestIdStr)
+            val future = PendingRequestManager.getAndRemove(requestId) ?: return
+
+            when (subChannel) {
+                "isRegistered", "isRegisteredUUID", "isAuthenticated" -> {
+                    (future as CompletableFuture<Boolean>).complete(stream.readBoolean())
+                }
+
+                "getPlayerAccount", "getPlayerAccountUUID" -> {
+                    handleGetPlayerAccount(stream, future as CompletableFuture<Optional<PlayerAccount>>)
+                }
+
+                "getUuidByDiscordId" -> {
+                    val found = stream.readBoolean()
+                    (future as CompletableFuture<Optional<UUID>>).complete(
+                        if (found) Optional.of(UUID.fromString(stream.readUTF())) else Optional.empty()
+                    )
+                }
+
+                "getDiscordId", "getDiscordIdByUUID", "getXuid", "getXuidByUUID" -> {
+                    val found = stream.readBoolean()
+                    (future as CompletableFuture<Optional<String>>).complete(
+                        if (found) Optional.of(stream.readUTF()) else Optional.empty()
+                    )
+                }
+            }
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+    }
+
+    private fun handleGetPlayerAccount(stream: DataInputStream, future: CompletableFuture<Optional<PlayerAccount>>) {
+        val found = stream.readBoolean()
+        if (found) {
+            try {
+                // 🌟 อัปเกรด: อ่านครบ 9 ฟิลด์ตาม Record PlayerAccount ตัวใหม่
+                val account = PlayerAccount(
+                    UUID.fromString(stream.readUTF()), // 1. uuid
+                    stream.readUTF(),                 // 2. username
+                    stream.readUTF(),                 // 3. realName
+                    stream.readUTF(),                 // 4. ipAddress
+                    stream.readLong(),                // 5. regDate
+                    stream.readLong(),                // 6. lastLogin
+                    stream.readUTF(),                 // 7. discordId
+                    stream.readUTF(),                 // 8. skinName
+                    stream.readUTF()                  // 9. xuid (ตัวใหม่!)
+                )
+                future.complete(Optional.of(account))
+            } catch (e: Exception) {
+                future.completeExceptionally(e)
+            }
+        } else {
+            future.complete(Optional.ofNullable(null))
+        }
+    }
+}

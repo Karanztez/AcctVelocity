@@ -1,0 +1,11 @@
+{
+  "join_message_title": "{player} joined the network!",
+  "join_message_description": "Welcome to the server!",
+  "join_message_color": "#00FF00",
+  "leave_message_title": "{player} left the network!",
+  "leave_message_description": "See you next time!",
+  "leave_message_color": "#FF0000",
+  "leave_message_with_reason_title": "{player} was disconnected!",
+  "leave_message_with_reason_description": "Reason: {reason}",
+  "leave_message_with_reason_color": "#FFA500"
+}
