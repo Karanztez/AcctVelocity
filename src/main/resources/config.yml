@@ -19,3 +19,5 @@ discord:
   guild-id: YOUR_GUILD_ID_HERE
   channel-id: YOUR_CHANNEL_ID_HERE
   language: th
+
+proxy-secret: "YOUR_SECRET_KEY_HERE"

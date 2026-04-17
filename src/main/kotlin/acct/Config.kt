@@ -11,7 +11,9 @@ import java.nio.file.Path
 
 data class MainConfig(
     val database: DatabaseConfig = DatabaseConfig(),
-    val discord: DiscordConfig = DiscordConfig()
+    val discord: DiscordConfig = DiscordConfig(),
+    @SerializedName("proxy-secret")
+    val proxySecret: String = ""
 )
 
 // --- Database Configuration ---

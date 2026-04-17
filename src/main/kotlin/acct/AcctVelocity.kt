@@ -11,6 +11,8 @@ import acct.listeners.JoinListener
 import acct.listeners.SkinListener
 import acct.manager.DiscordManager
 import acct.manager.SkinBridgeManager
+import com.google.common.cache.Cache
+import com.google.common.cache.CacheBuilder
 import com.google.gson.Gson
 import com.google.gson.GsonBuilder
 import com.google.inject.Inject
@@ -22,8 +24,9 @@ import com.velocitypowered.api.plugin.annotation.DataDirectory
 import com.velocitypowered.api.proxy.ProxyServer
 import com.velocitypowered.api.proxy.messages.MinecraftChannelIdentifier
 import java.nio.file.Path
-import java.util.logging.Logger
+import java.util.UUID
 import java.util.concurrent.TimeUnit
+import java.util.logging.Logger
 
 @Plugin(
     id = "acctvelocity",
@@ -51,8 +54,10 @@ class AcctVelocity @Inject constructor(
     }
 
     lateinit var mainConfig: MainConfig
-        private set
+        internal set
     lateinit var langConfig: LangConfig
+        private set
+    lateinit var authenticatedSessions: Cache<UUID, Boolean> // <-- ADDED
         private set
 
     private var discordManager: DiscordManager? = null
@@ -65,8 +70,13 @@ class AcctVelocity @Inject constructor(
 
         logger.info("----------------------------------------")
         logger.info("   AcctVelocity v1.2.0 - Initializing   ")
-        logger.info("   MySQL, SQLite, MongoDB & Xuid Support    ")
+        logger.info("   MySQL, SQLite, MongoDB & XUID Support    ")
         logger.info("----------------------------------------")
+
+        // 0. Initialize session cache
+        authenticatedSessions = CacheBuilder.newBuilder()
+            .expireAfterAccess(1, TimeUnit.DAYS) // A session should not last longer than a day
+            .build()
 
         // 1. Load configurations
         if (!loadConfigs()) {
@@ -80,24 +90,27 @@ class AcctVelocity @Inject constructor(
             return
         }
         
-        // 2.5 Hook into SkinsRestorer (If available) - Delay initialization slightly to ensure SR is fully loaded
-        server.scheduler.buildTask(this, Runnable {
-            SkinBridgeManager.init()
-        }).delay(2, TimeUnit.SECONDS).schedule()
+        // 3. หน่วงเวลาการเชื่อมต่อกับ API ภายนอก (SkinsRestorer)
+        // สร้าง Task ที่เป็น Runnable อย่างชัดเจนเพื่อแก้ปัญหา Ambiguity
+        // เราตั้งเวลาหน่วงเป็น 5 วินาทีเพื่อให้มั่นใจว่า SkinsRestorer เชื่อมต่อฐานข้อมูลสำเร็จ
+        val initSkinBridgeTask = Runnable { SkinBridgeManager.init() }
+        server.scheduler.buildTask(this, initSkinBridgeTask)
+            .delay(5, TimeUnit.SECONDS)
+            .schedule()
 
-        // 3. Set up API Handler for legacy support (if needed)
+        // 4. Set up API Handler for legacy support (if needed)
         apiHandler = VelocityApiHandler(server)
         AcctAPI.setHandler(apiHandler)
         server.channelRegistrar.register(API_CHANNEL)
         logger.info("[Network] Plugin Channel registered for legacy API: ${API_CHANNEL.id}")
 
-        // 4. Start Discord Integration (if enabled)
+        // 5. Start Discord Integration (if enabled)
         if (mainConfig.discord.enabled) {
             discordManager = DiscordManager(mainConfig.discord, langConfig, logger)
             discordManager?.start()
         }
 
-        // 5. Register Listeners
+        // 6. Register Listeners
         server.eventManager.register(this, JoinListener(server, logger, discordManager, dbManager))
         server.eventManager.register(this, ApiResultListener()) // For legacy support
         server.eventManager.register(this, SkinListener(dbManager)) // Skin syncing system

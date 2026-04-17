@@ -21,6 +21,15 @@ class ApiResultListener {
         val stream = DataInputStream(ByteArrayInputStream(event.data))
         try {
             val subChannel = stream.readUTF()
+
+            // --- NEW: Handle AuthSuccess from backend ---
+            if (subChannel == "AuthSuccess") {
+                val uuid = UUID.fromString(stream.readUTF())
+                AcctVelocity.plugin.authenticatedSessions.put(uuid, true)
+                AcctVelocity.plugin.logger.info("[ProxyAuth] Received AuthSuccess for $uuid from backend.")
+                return
+            }
+
             val requestIdStr = stream.readUTF()
 
             if (requestIdStr == "FIRE_AND_FORGET") return

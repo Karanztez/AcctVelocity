@@ -14,6 +14,7 @@ import com.velocitypowered.api.proxy.Player
 import com.velocitypowered.api.proxy.ProxyServer
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import org.geysermc.floodgate.api.FloodgateApi
+import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
@@ -28,19 +29,18 @@ class JoinListener(
     private val kickReasons = ConcurrentHashMap<UUID, String>()
 
     @Subscribe
-    fun onInitialServerConnect(event: ServerPostConnectEvent) {
+    fun onServerConnect(event: ServerPostConnectEvent) {
         val player = event.player
 
-        // Only run on first connection to the proxy, not on server switches
-        if (event.previousServer != null) return
-
-        // --- Hybrid Bedrock Player Data Handling ---
+        // Send auth data regardless of whether it's the first connection or a switch
         handleBedrockData(player)
+        sendProxyAuthData(player)
 
-        logger.info("Player ${player.username} (${player.uniqueId}) joined the network.")
-
-        // Send Discord message if enabled
-        discordManager?.sendJoinMessage(player.username, player.uniqueId)
+        // Log only on initial join to avoid spam
+        if (event.previousServer == null) {
+            logger.info("Player ${player.username} (${player.uniqueId}) joined the network.")
+            discordManager?.sendJoinMessage(player.username, player.uniqueId)
+        }
     }
 
     private fun handleBedrockData(player: Player) {
@@ -76,6 +76,42 @@ class JoinListener(
         }
     }
 
+    private fun sendProxyAuthData(player: Player) {
+        // --- NEW: Only send auth token if the session is authenticated by the backend ---
+        val authenticated = AcctVelocity.plugin.authenticatedSessions.getIfPresent(player.uniqueId)
+        if (authenticated == null || !authenticated) {
+            // This is normal for the first connection to the lobby.
+            // logger.info("Player ${player.username} is not in an authenticated session. Skipping token send.")
+            return
+        }
+
+        val secret = AcctVelocity.plugin.mainConfig.proxySecret
+        if (secret.isBlank() || secret == "YOUR_SECRET_KEY_HERE") {
+            return
+        }
+
+        val out: ByteArrayDataOutput = ByteStreams.newDataOutput()
+        val timestamp = System.currentTimeMillis()
+        val signature = createSignature(player.uniqueId, timestamp, secret)
+
+        out.writeUTF("ProxyAuth")
+        out.writeUTF(player.uniqueId.toString())
+        out.writeLong(timestamp)
+        out.writeUTF(signature)
+
+        player.currentServer.ifPresent { server ->
+            server.sendPluginMessage(AcctVelocity.API_CHANNEL, out.toByteArray())
+            logger.info("[ProxyAuth] Sent authentication token for ${player.username} to ${server.serverInfo.name}.")
+        }
+    }
+
+    private fun createSignature(uuid: UUID, timestamp: Long, secret: String): String {
+        val data = "$uuid$timestamp$secret"
+        val digest = MessageDigest.getInstance("SHA-256")
+        val hash = digest.digest(data.toByteArray(Charsets.UTF_8))
+        return hash.joinToString("") { "%02x".format(it) }
+    }
+
     private fun sendBedrockSyncData(player: Player, xuid: String, os: String) {
         val out: ByteArrayDataOutput = ByteStreams.newDataOutput()
         out.writeUTF("SyncBedrockData")
@@ -101,7 +137,9 @@ class JoinListener(
         val player = event.player
         val reason = kickReasons.remove(player.uniqueId)
 
-        logger.info("Player ${player.username} left the network (Reason: ${reason ?: "Logged out"}).")
+        // Clean up the session cache on disconnect
+        AcctVelocity.plugin.authenticatedSessions.invalidate(player.uniqueId)
+        logger.info("Player ${player.username} left the network (Reason: ${reason ?: "Logged out"}). Session invalidated.")
 
         discordManager?.sendLeaveMessage(player.username, player.uniqueId, reason)
         sendNetworkLeaveSignal(player.uniqueId)

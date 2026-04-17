@@ -2,7 +2,7 @@ import org.jetbrains.gradle.ext.settings
 import org.jetbrains.gradle.ext.taskTriggers
 
 plugins {
-    kotlin("jvm") version "2.3.20"
+    kotlin("jvm") version "2.4.0-Beta1"
     id("xyz.jpenilla.run-velocity") version "2.3.1"
     id("org.jetbrains.gradle.plugin.idea-ext") version "1.1.8"
     id("eclipse")
@@ -31,9 +31,13 @@ dependencies {
     
     // เปลี่ยนจาก compileOnly เป็น implementation เพื่อให้โดนมัดรวมเข้า JAR
     implementation("com.github.Karanztez:AcctMNAPI:1.0.9.2")
+    // implementation(project(":acctmn-common"))
     
-    // SkinsRestorer API
-    implementation("net.skinsrestorer:skinsrestorer-api:15.11.0")
+    // SkinsRestorer API - ต้องเป็น compileOnly เพื่อไม่ให้มัดรวมไปทับกับของปลั๊กอินหลัก
+    compileOnly("net.skinsrestorer:skinsrestorer-api:15.12.0")
+    
+    // Floodgate API - ต้องเป็น compileOnly เพื่อไม่ให้มัดรวมไปทับกับของปลั๊กอินหลัก
+    compileOnly("org.geysermc.floodgate:api:2.2.5-SNAPSHOT")
 
     // --- จุดสำคัญ: ต้องมัดรวม Library ทั้งหมดเข้าไปใน JAR ---
     implementation(kotlin("stdlib-jdk8"))
@@ -45,7 +49,6 @@ dependencies {
     implementation("org.mongodb:mongodb-driver-sync:5.0.1")
     implementation("at.favre.lib:bcrypt:0.10.2")
     implementation("net.dv8tion:JDA:6.4.1")
-    implementation("org.geysermc.floodgate:api:2.2.5-SNAPSHOT")
     implementation("io.hotmoka:toml4j:0.7.3")
     // --- เพิ่ม Gson สำหรับจัดการ JSON ---
     implementation("com.google.code.gson:gson:2.10.1")
@@ -112,7 +115,7 @@ tasks {
 }
 
 kotlin {
-    jvmToolchain(21)
+    jvmToolchain(25)
 }
 
 // ส่วนเชื่อมต่อ IDE ให้หาโค้ดที่ generate มาเจอ
