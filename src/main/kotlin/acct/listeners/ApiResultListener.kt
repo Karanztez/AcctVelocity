@@ -39,25 +39,23 @@ class ApiResultListener {
 
             when (subChannel) {
                 "isRegistered", "isRegisteredUUID", "isAuthenticated" -> {
-                    (future as CompletableFuture<Boolean>).complete(stream.readBoolean())
+                    safelyComplete(future, stream.readBoolean())
                 }
 
                 "getPlayerAccount", "getPlayerAccountUUID" -> {
-                    handleGetPlayerAccount(stream, future as CompletableFuture<Optional<PlayerAccount>>)
+                    handleGetPlayerAccount(stream, future)
                 }
 
                 "getUuidByDiscordId" -> {
                     val found = stream.readBoolean()
-                    (future as CompletableFuture<Optional<UUID>>).complete(
-                        if (found) Optional.of(UUID.fromString(stream.readUTF())) else Optional.empty()
-                    )
+                    val result = if (found) Optional.of(UUID.fromString(stream.readUTF())) else Optional.empty<UUID>()
+                    safelyComplete(future, result)
                 }
 
                 "getDiscordId", "getDiscordIdByUUID", "getXuid", "getXuidByUUID" -> {
                     val found = stream.readBoolean()
-                    (future as CompletableFuture<Optional<String>>).complete(
-                        if (found) Optional.of(stream.readUTF()) else Optional.empty()
-                    )
+                    val result = if (found) Optional.of(stream.readUTF()) else Optional.empty<String>()
+                    safelyComplete(future, result)
                 }
             }
         } catch (e: Exception) {
@@ -65,7 +63,17 @@ class ApiResultListener {
         }
     }
 
-    private fun handleGetPlayerAccount(stream: DataInputStream, future: CompletableFuture<Optional<PlayerAccount>>) {
+    /**
+     * Helper function to safely complete a CompletableFuture with an unchecked cast.
+     * This is necessary because the type information is lost due to type erasure
+     * when futures are stored in the PendingRequestManager.
+     */
+    private fun <T> safelyComplete(future: CompletableFuture<*>, value: T) {
+        @Suppress("UNCHECKED_CAST")
+        (future as CompletableFuture<T>).complete(value)
+    }
+
+    private fun handleGetPlayerAccount(stream: DataInputStream, future: CompletableFuture<*>) {
         val found = stream.readBoolean()
         if (found) {
             try {
@@ -81,12 +89,12 @@ class ApiResultListener {
                     stream.readUTF(),                 // 8. skinName
                     stream.readUTF()                  // 9. xuid (ตัวใหม่!)
                 )
-                future.complete(Optional.of(account))
+                safelyComplete(future, Optional.of(account))
             } catch (e: Exception) {
                 future.completeExceptionally(e)
             }
         } else {
-            future.complete(Optional.ofNullable(null))
+            safelyComplete(future, Optional.empty<PlayerAccount>())
         }
     }
 }

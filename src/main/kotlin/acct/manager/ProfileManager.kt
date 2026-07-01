@@ -8,12 +8,12 @@ import java.util.concurrent.CompletableFuture
  */
 object ProfileManager {
     fun getAvatar(uuid: UUID, playerName: String, xuid: String?): CompletableFuture<AvatarResult> {
-        if (!xuid.isNullOrEmpty()) {
+        return if (!xuid.isNullOrEmpty()) {
             // --- BEDROCK PLAYER ---
-            return BedrockSkinManager.getAvatar(xuid)
+            BedrockSkinManager.getAvatar(xuid)
         } else {
             // --- JAVA PLAYER ---
-            return JavaSkinManager.getAvatar(uuid, playerName)
+            JavaSkinManager.getAvatar(uuid, playerName)
         }
     }
 }

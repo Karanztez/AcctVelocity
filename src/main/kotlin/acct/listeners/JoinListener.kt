@@ -1,6 +1,5 @@
 package acct.listeners
 
-import AcctAPI.AcctAPI
 import acct.AcctVelocity
 import acct.database.DatabaseManager
 import acct.manager.DiscordManager
@@ -18,6 +17,7 @@ import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
 import java.util.logging.Logger
 
 class JoinListener(
@@ -32,9 +32,15 @@ class JoinListener(
     fun onServerConnect(event: ServerPostConnectEvent) {
         val player = event.player
 
-        // Send auth data regardless of whether it's the first connection or a switch
-        handleBedrockData(player)
+        // --- IMPORTANT: Send ProxyAuthData immediately ---
         sendProxyAuthData(player)
+
+        // --- Schedule BedrockData to be sent slightly later ---
+        // This gives ProxyAuth a head start to be processed on the backend.
+        proxy.scheduler.buildTask(AcctVelocity.plugin, Runnable {
+            handleBedrockData(player)
+        }).delay(50, TimeUnit.MILLISECONDS).schedule()
+
 
         // Log only on initial join to avoid spam
         if (event.previousServer == null) {
@@ -45,14 +51,15 @@ class JoinListener(
 
     private fun handleBedrockData(player: Player) {
         try {
-            // Check if Floodgate API is available and initialized
+            if (!player.isActive) return // Don't process if player has disconnected
+
             val floodgate = FloodgateApi.getInstance()
-            if (floodgate != null && floodgate.isFloodgatePlayer(player.uniqueId)) {
+            if (floodgate.isFloodgatePlayer(player.uniqueId)) {
                 val fPlayer = floodgate.getPlayer(player.uniqueId)
                 val xuid = fPlayer.xuid
                 val os = fPlayer.deviceOs.name
 
-                // --- NEW: Direct Database Write (Async) ---
+                // Async DB write
                 CompletableFuture.runAsync {
                     dbManager.updateXuid(player.uniqueId, xuid)
                     logger.info("[Database] Asynchronously updated XUID for ${player.username} ($xuid)")
@@ -61,32 +68,23 @@ class JoinListener(
                     null
                 }
 
-                // --- LEGACY: AcctAPI Cache & Plugin Message ---
-                AcctAPI.setCacheXuid(player.uniqueId, xuid)
+                // Send sync data to backend
                 sendBedrockSyncData(player, xuid, os)
-                logger.info("[Legacy-Sync] Cached and sent XUID ($xuid) for ${player.username} to backend.")
+                logger.info("[Sync] Sent XUID ($xuid) for Bedrock player ${player.username} to backend.")
             }
-        } catch (e: NoClassDefFoundError) {
-            // Floodgate API class not found (plugin not installed), safely ignore
-        } catch (e: NullPointerException) {
-            // Floodgate API is present but getInstance() returned null or internal NPE occurred
-            logger.warning("[Bedrock] Could not fetch Floodgate data for ${player.username}: Floodgate API is not fully initialized.")
+        } catch (_: NoClassDefFoundError) {
+            // Floodgate not installed, ignore.
+        } catch (_: IllegalStateException) {
+            // Floodgate not initialized, ignore.
         } catch (e: Exception) {
-            logger.warning("[Bedrock] Error processing Floodgate data: ${e.message}")
+            logger.warning("[Bedrock] Error processing Floodgate data for ${player.username}: ${e.message}")
         }
     }
 
     private fun sendProxyAuthData(player: Player) {
-        // --- NEW: Only send auth token if the session is authenticated by the backend ---
-        val authenticated = AcctVelocity.plugin.authenticatedSessions.getIfPresent(player.uniqueId)
-        if (authenticated == null || !authenticated) {
-            // This is normal for the first connection to the lobby.
-            // logger.info("Player ${player.username} is not in an authenticated session. Skipping token send.")
-            return
-        }
-
         val secret = AcctVelocity.plugin.mainConfig.proxySecret
         if (secret.isBlank() || secret == "YOUR_SECRET_KEY_HERE") {
+            logger.severe("[ProxyAuth] Proxy secret is not configured! This is a critical security risk.")
             return
         }
 
@@ -137,7 +135,6 @@ class JoinListener(
         val player = event.player
         val reason = kickReasons.remove(player.uniqueId)
 
-        // Clean up the session cache on disconnect
         AcctVelocity.plugin.authenticatedSessions.invalidate(player.uniqueId)
         logger.info("Player ${player.username} left the network (Reason: ${reason ?: "Logged out"}). Session invalidated.")
 
@@ -150,6 +147,7 @@ class JoinListener(
         out.writeUTF("PlayerNetworkLeave")
         out.writeUTF(playerUuid.toString())
 
+        // Try to send to a lobby, or any available server as a fallback
         val targetServer = proxy.getServer("lobby").orElse(null)
             ?: proxy.allServers.firstOrNull()
 

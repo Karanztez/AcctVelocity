@@ -34,7 +34,7 @@ dependencies {
     // implementation(project(":acctmn-common"))
     
     // SkinsRestorer API - ต้องเป็น compileOnly เพื่อไม่ให้มัดรวมไปทับกับของปลั๊กอินหลัก
-    compileOnly("net.skinsrestorer:skinsrestorer-api:15.12.0")
+    compileOnly("net.skinsrestorer:skinsrestorer-api:15.12.4")
     
     // Floodgate API - ต้องเป็น compileOnly เพื่อไม่ให้มัดรวมไปทับกับของปลั๊กอินหลัก
     compileOnly("org.geysermc.floodgate:api:2.2.5-SNAPSHOT")
@@ -62,6 +62,7 @@ val templateSource = file("src/main/templates")
 val templateDest = layout.buildDirectory.dir("generated/sources/templates")
 
 val generateTemplates = tasks.register<Copy>("generateTemplates") {
+    description = ""
     val props = mapOf("version" to project.version)
     inputs.properties(props)
 

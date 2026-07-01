@@ -83,10 +83,10 @@ class SkinListener(private val dbManager: DatabaseManager) {
             val isFloodgateApi = FloodgateApi.getInstance()?.isFloodgatePlayer(player.uniqueId) ?: false
             AcctVelocity.plugin.logger.info("[SkinListener]     -> Floodgate API result: $isFloodgateApi")
             isFloodgateApi
-        } catch (e: NoClassDefFoundError) {
+        } catch (_: NoClassDefFoundError) {
             AcctVelocity.plugin.logger.info("[SkinListener]     -> Floodgate API not found (NoClassDefFoundError).")
             false
-        } catch (e: IllegalStateException) {
+        } catch (_: IllegalStateException) {
             AcctVelocity.plugin.logger.warning("[SkinListener]     -> Floodgate API was not ready.")
             false
         }
