@@ -55,10 +55,7 @@ class SqlDatabaseManager : DatabaseManager {
     }
 
     private fun createTables() {
-        // ใช้ตารางชื่อ "Account" ให้ตรงกับ MongoDB / Spigot
-        // ปรับชื่อคอลัมน์ให้เหมือนกับฝั่ง Mongo:
-        // uuid, name, realName, password, ip, regDate, lastLogin, discordId, skinName, xuid
-        val createTableQuery = """
+        val createAccountTableQuery = """
             CREATE TABLE IF NOT EXISTS Account (
                 uuid VARCHAR(36) PRIMARY KEY,
                 name VARCHAR(16) NOT NULL,
@@ -72,14 +69,21 @@ class SqlDatabaseManager : DatabaseManager {
                 xuid VARCHAR(32) DEFAULT ''
             )
         """.trimIndent()
+        execute(createAccountTableQuery)
 
-        execute(createTableQuery)
+        val createBannedIpsTableQuery = """
+            CREATE TABLE IF NOT EXISTS BannedIPs (
+                ip VARCHAR(45) PRIMARY KEY,
+                reason VARCHAR(255),
+                timestamp BIGINT NOT NULL
+            )
+        """.trimIndent()
+        execute(createBannedIpsTableQuery)
+
         checkAndAlterTable()
     }
     
     private fun checkAndAlterTable() {
-        // ในระบบ SQL เราสามารถเพิ่มคอลัมน์ได้ถ้ายังไม่มี (ตัวอย่างแบบง่ายสำหรับ SQLite/MySQL)
-        // กรณีนี้แค่ดัก Error เอาไว้เผื่อคอลัมน์มีอยู่แล้ว
         try { execute("ALTER TABLE Account ADD COLUMN realName VARCHAR(16) NOT NULL DEFAULT ''") } catch (_: Exception) {}
         try { execute("ALTER TABLE Account ADD COLUMN discordId VARCHAR(32) DEFAULT ''") } catch (_: Exception) {}
         try { execute("ALTER TABLE Account ADD COLUMN skinName VARCHAR(64) DEFAULT ''") } catch (_: Exception) {}
@@ -102,7 +106,6 @@ class SqlDatabaseManager : DatabaseManager {
                     }
                 }
             } catch (e: Exception) {
-                // อย่าให้มันพ่น Error ออกมาถ้ามันเป็น ALTER TABLE ที่ Error เพราะมี Column อยู่แล้ว
                 if (!sql.startsWith("ALTER TABLE")) {
                     AcctVelocity.plugin.logger.severe("[Database] Failed to execute query: ${e.message}")
                 }
@@ -126,6 +129,27 @@ class SqlDatabaseManager : DatabaseManager {
             AcctVelocity.plugin.logger.severe("[Database] Failed to execute query: ${e.message}")
             null
         }
+    }
+    
+    private fun <T> queryList(sql: String, vararg params: Any, processor: (java.sql.ResultSet) -> T): List<T> {
+        val list = mutableListOf<T>()
+        try {
+            getConnection().use { connection ->
+                connection.prepareStatement(sql).use { statement ->
+                    params.forEachIndexed { index, param ->
+                        statement.setObject(index + 1, param)
+                    }
+                    statement.executeQuery().use { resultSet ->
+                        while (resultSet.next()) {
+                            list.add(processor(resultSet))
+                        }
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            AcctVelocity.plugin.logger.severe("[Database] Failed to execute query list: ${e.message}")
+        }
+        return list
     }
 
     override fun disconnect() {
@@ -195,9 +219,8 @@ class SqlDatabaseManager : DatabaseManager {
     }
 
     private fun resultSetToAccount(resultSet: java.sql.ResultSet): PlayerAccount {
-        // ใช้ชื่อ Column ตามที่ได้กำหนดใหม่
         val name = resultSet.getString("name")
-        val realName = try { resultSet.getString("realName") } catch (e: Exception) { name }
+        val realName = try { resultSet.getString("realName") } catch (_: Exception) { name }
         
         return PlayerAccount(
             UUID.fromString(resultSet.getString("uuid")),
@@ -298,5 +321,34 @@ class SqlDatabaseManager : DatabaseManager {
 
     override fun getXuid(playerName: String): String? {
         return query("SELECT xuid FROM Account WHERE LOWER(name) = LOWER(?)", playerName) { it.getString("xuid") }
+    }
+
+    override fun loadPermanentBans(): Set<String> {
+        return queryList("SELECT ip FROM BannedIPs") { it.getString("ip") }.toSet()
+    }
+
+    override fun permanentlyBanIp(ipAddress: String, reason: String) {
+        // ใช้ REPLACE INTO หรือ ON DUPLICATE KEY UPDATE สำหรับ MySQL/SQLite เพื่อให้ง่าย
+        val sql = if (dataSource?.jdbcUrl?.contains("sqlite") == true) {
+            "REPLACE INTO BannedIPs (ip, reason, timestamp) VALUES (?, ?, ?)"
+        } else {
+            "INSERT INTO BannedIPs (ip, reason, timestamp) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE reason = VALUES(reason), timestamp = VALUES(timestamp)"
+        }
+        execute(sql, ipAddress, reason, System.currentTimeMillis())
+    }
+
+    override fun unbanIp(ipAddress: String): Boolean {
+        var result = 0
+        try {
+            getConnection().use { connection ->
+                connection.prepareStatement("DELETE FROM BannedIPs WHERE ip = ?").use { statement ->
+                    statement.setString(1, ipAddress)
+                    result = statement.executeUpdate()
+                }
+            }
+        } catch (e: Exception) {
+            AcctVelocity.plugin.logger.severe("[Database] Failed to execute unban query: ${e.message}")
+        }
+        return result > 0
     }
 }

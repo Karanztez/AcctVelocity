@@ -103,4 +103,26 @@ interface DatabaseManager {
      */
     fun getXuid(uuid: UUID): String?
     fun getXuid(playerName: String): String?
+
+    // --- 💀 Anti-Bot Permanent Ban System 💀 ---
+
+    /**
+     * โหลดรายชื่อ IP ที่ถูกแบนถาวรทั้งหมดขึ้นมาในหน่วยความจำ
+     * @return A Set of banned IP addresses.
+     */
+    fun loadPermanentBans(): Set<String>
+
+    /**
+     * เพิ่ม IP ลงในรายชื่อที่ถูกแบนถาวร
+     * @param ipAddress The IP address to ban.
+     * @param reason A description of why the ban was issued.
+     */
+    fun permanentlyBanIp(ipAddress: String, reason: String)
+
+    /**
+     * ลบ IP ออกจากรายชื่อที่ถูกแบนถาวร
+     * @param ipAddress The IP address to unban.
+     * @return `true` if the IP was found and unbanned, `false` otherwise.
+     */
+    fun unbanIp(ipAddress: String): Boolean
 }

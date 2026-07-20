@@ -6,9 +6,8 @@ import acct.database.JsonDatabaseManager
 import acct.database.MongoDbDatabaseManager
 import acct.database.SqlDatabaseManager
 import acct.handler.VelocityApiHandler
-import acct.listeners.ApiResultListener
-import acct.listeners.JoinListener
-import acct.listeners.SkinListener
+import acct.listeners.*
+import acct.manager.AntiBotManager
 import acct.manager.DiscordManager
 import acct.manager.SkinBridgeManager
 import com.google.common.cache.Cache
@@ -31,7 +30,7 @@ import java.util.logging.Logger
 @Plugin(
     id = "acctvelocity",
     name = "AcctVelocity",
-    version = "1.2.0",
+    version = "1.3.0",
     authors = ["Karanztez"]
 )
 class AcctVelocity @Inject constructor(
@@ -50,18 +49,22 @@ class AcctVelocity @Inject constructor(
         lateinit var dbManager: DatabaseManager
             private set
             
+        fun isPluginInitialized() = ::plugin.isInitialized
         fun isDbManagerInitialized() = ::dbManager.isInitialized
+        fun isSessionManagerInitialized() = if (isPluginInitialized()) plugin::authenticatedSessions.isInitialized else false
     }
 
     lateinit var mainConfig: MainConfig
         internal set
     lateinit var langConfig: LangConfig
         private set
-    lateinit var authenticatedSessions: Cache<UUID, Boolean> // <-- ADDED
+    lateinit var authenticatedSessions: Cache<UUID, Boolean>
         private set
 
     private var discordManager: DiscordManager? = null
     private lateinit var apiHandler: VelocityApiHandler
+    var antiBotManager: AntiBotManager? = null
+        private set
     val gson: Gson = GsonBuilder().setPrettyPrinting().create()
 
     @Subscribe
@@ -69,14 +72,9 @@ class AcctVelocity @Inject constructor(
         plugin = this
 
         logger.info("----------------------------------------")
-        logger.info("   AcctVelocity v1.2.0 - Initializing   ")
-        logger.info("   MySQL, SQLite, MongoDB & XUID Support    ")
+        logger.info("   AcctVelocity v1.3.0 - Initializing   ")
+        logger.info("   Advanced Anti-Bot & Security System  ")
         logger.info("----------------------------------------")
-
-        // 0. Initialize session cache
-        authenticatedSessions = CacheBuilder.newBuilder()
-            .expireAfterAccess(1, TimeUnit.DAYS) // A session should not last longer than a day
-            .build()
 
         // 1. Load configurations
         if (!loadConfigs()) {
@@ -84,38 +82,58 @@ class AcctVelocity @Inject constructor(
             return
         }
 
-        // 2. Initialize Database Manager
+        // 2. Initialize session cache
+        authenticatedSessions = CacheBuilder.newBuilder()
+            .expireAfterAccess(1, TimeUnit.DAYS) // A session should not last longer than a day
+            .build()
+
+        // 3. Initialize Database Manager (MUST be before Anti-Bot)
         if (!initializeDatabase()) {
             logger.severe("CRITICAL: Failed to initialize database. AcctVelocity will not enable.")
             return
         }
+
+        // 4. Initialize Anti-Bot System
+        if (mainConfig.antiBot.enabled) {
+            logger.info("[Anti-Bot] System is enabled. Initializing...")
+            antiBotManager = AntiBotManager(mainConfig.antiBot, dbManager)
+            server.eventManager.register(this, AntiBotListener(antiBotManager!!, langConfig))
+        } else {
+            logger.info("[Anti-Bot] System is disabled.")
+        }
         
-        // 3. หน่วงเวลาการเชื่อมต่อกับ API ภายนอก (SkinsRestorer)
-        // สร้าง Task ที่เป็น Runnable อย่างชัดเจนเพื่อแก้ปัญหา Ambiguity
-        // เราตั้งเวลาหน่วงเป็น 5 วินาทีเพื่อให้มั่นใจว่า SkinsRestorer เชื่อมต่อฐานข้อมูลสำเร็จ
+        // 5. Delay connection to external APIs (SkinsRestorer)
         val initSkinBridgeTask = Runnable { SkinBridgeManager.init() }
         server.scheduler.buildTask(this, initSkinBridgeTask)
             .delay(5, TimeUnit.SECONDS)
             .schedule()
 
-        // 4. Set up API Handler for legacy support (if needed)
+        // 6. Set up API Handler for legacy support
         apiHandler = VelocityApiHandler(server)
         AcctAPI.setHandler(apiHandler)
         server.channelRegistrar.register(API_CHANNEL)
         logger.info("[Network] Plugin Channel registered for legacy API: ${API_CHANNEL.id}")
 
-        // 5. Start Discord Integration (if enabled)
+        // 7. Start Discord Integration
         if (mainConfig.discord.enabled) {
             discordManager = DiscordManager(mainConfig.discord, langConfig, logger)
             discordManager?.start()
         }
 
-        // 6. Register Listeners
+        // 8. Register Commands
+        val commandMeta = server.commandManager.metaBuilder("acct")
+            .aliases("acctvelocity")
+            .plugin(this)
+            .build()
+        server.commandManager.register(commandMeta, CommandListener(this))
+
+
+        // 9. Register other Listeners
         server.eventManager.register(this, JoinListener(server, logger, discordManager, dbManager))
         server.eventManager.register(this, ApiResultListener()) // For legacy support
         server.eventManager.register(this, SkinListener(dbManager)) // Skin syncing system
 
-        logger.info("SUCCESS: AcctVelocity v1.2.0 is now ONLINE.")
+        logger.info("SUCCESS: AcctVelocity v1.3.0 is now ONLINE.")
     }
 
     private fun initializeDatabase(): Boolean {

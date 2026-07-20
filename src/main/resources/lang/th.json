@@ -7,5 +7,8 @@
   "leave_message_color": "#FF0000",
   "leave_message_with_reason_title": "{player} ถูกตัดการเชื่อมต่อ!",
   "leave_message_with_reason_description": "เหตุผล: {reason}",
-  "leave_message_with_reason_color": "#FFA500"
+  "leave_message_with_reason_color": "#FFA500",
+  "antibot_kick_message": "การเชื่อมต่อถี่เกินไป, กรุณาลองใหม่อีกครั้งในภายหลัง",
+  "antibot_tempban_message": "คุณถูกระงับการเชื่อมต่อชั่วคราวเนื่องจากมีพฤติกรรมที่น่าสงสัย",
+  "antibot_permaban_message": "คุณถูกระงับการเชื่อมต่อถาวรเนื่องจากมีพฤติกรรมที่น่าสงสัย"
 }

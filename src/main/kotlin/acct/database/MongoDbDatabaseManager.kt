@@ -22,6 +22,8 @@ class MongoDbDatabaseManager : DatabaseManager {
 
     private lateinit var mongoClient: MongoClient
     private lateinit var accountsCollection: MongoCollection<Document>
+    private lateinit var bannedIpsCollection: MongoCollection<Document>
+
 
     override fun connect(config: Any): Boolean {
         if (config !is DatabaseConfig) return false
@@ -35,17 +37,19 @@ class MongoDbDatabaseManager : DatabaseManager {
 
             mongoClient = MongoClients.create(settings)
             
-            // ใช้ชื่อฐานข้อมูลตาม config ที่เพิ่มมาใหม่ (ดึงผ่าน connection string หรือ config หลัก)
             val databaseName = mongoConfig.database
             val database = mongoClient.getDatabase(databaseName)
             
-            // ใช้ชื่อตาราง (collection) เป็น "Account" ให้ตรงกับโค้ดฝั่ง Spigot
             accountsCollection = database.getCollection("Account")
+            bannedIpsCollection = database.getCollection("BannedIPs")
+
 
             // สร้าง Index เพื่อความเร็วในการค้นหา
             accountsCollection.createIndex(Indexes.ascending("uuid"), IndexOptions().unique(true))
             accountsCollection.createIndex(Indexes.ascending("name"), IndexOptions().unique(true))
             accountsCollection.createIndex(Indexes.ascending("xuid"))
+            bannedIpsCollection.createIndex(Indexes.ascending("ip"), IndexOptions().unique(true))
+
 
             // อัปเดตคอลัมน์ถ้ายังไม่มี (คล้ายฟังก์ชัน checkAndAlterTable)
             checkAndAlterTable()
@@ -102,7 +106,6 @@ class MongoDbDatabaseManager : DatabaseManager {
         if (isRegistered(player.uniqueId)) return false
         val now = System.currentTimeMillis()
         
-        // หมายเหตุ: Password ควรถูก Hash ด้วย BCRYPT หรืออิงตามตัว Spigot (บน Velocity เป็นแค่การรับส่งข้อมูล)
         val ipAddress = player.remoteAddress.address.hostAddress ?: "127.0.0.1"
 
         val doc = Document("uuid", player.uniqueId.toString())
@@ -125,7 +128,7 @@ class MongoDbDatabaseManager : DatabaseManager {
     override fun checkPassword(playerName: String, password: String): Boolean {
         val user = fetchDocument(playerName) ?: return false
         val hash = user.getString("password")
-        return hash == password // หมายเหตุ: บน Proxy ควรใช้ bcrypt ในการเปรียบเทียบถ้าจำเป็น
+        return hash == password
     }
 
     override fun updateLastLogin(player: Player) {
@@ -269,5 +272,23 @@ class MongoDbDatabaseManager : DatabaseManager {
 
     override fun getXuid(playerName: String): String? {
         return fetchDocument(playerName)?.getString("xuid")
+    }
+
+    override fun loadPermanentBans(): Set<String> {
+        return bannedIpsCollection.find().mapNotNull { it.getString("ip") }.toSet()
+    }
+
+    override fun permanentlyBanIp(ipAddress: String, reason: String) {
+        runAsync {
+            val doc = Document("ip", ipAddress)
+                .append("reason", reason)
+                .append("timestamp", System.currentTimeMillis())
+            bannedIpsCollection.updateOne(Filters.eq("ip", ipAddress), Document("\$set", doc), com.mongodb.client.model.UpdateOptions().upsert(true))
+        }
+    }
+
+    override fun unbanIp(ipAddress: String): Boolean {
+        val result = bannedIpsCollection.deleteOne(Filters.eq("ip", ipAddress))
+        return result.deletedCount > 0
     }
 }

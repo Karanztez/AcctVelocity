@@ -41,18 +41,28 @@ data class JsonPlayerAccount(
     }
 }
 
+data class BannedIpInfo(
+    val reason: String,
+    val timestamp: Long
+)
+
 class JsonDatabaseManager : DatabaseManager {
 
     private val gson: Gson = AcctVelocity.plugin.gson
     private lateinit var dataFile: File
+    private lateinit var bannedIpsFile: File
     private var database: ConcurrentHashMap<UUID, JsonPlayerAccount> = ConcurrentHashMap()
+    private var bannedIps: ConcurrentHashMap<String, BannedIpInfo> = ConcurrentHashMap()
+
 
     override fun connect(config: Any): Boolean {
         val dataFolder = AcctVelocity.plugin.dataDirectory.resolve("data")
         dataFolder.toFile().mkdirs()
         dataFile = dataFolder.resolve("accounts.json").toFile()
+        bannedIpsFile = dataFolder.resolve("banned-ips.json").toFile()
 
-        return try {
+
+        try {
             if (dataFile.exists() && dataFile.length() > 0) {
                 val type = object : TypeToken<ConcurrentHashMap<UUID, JsonPlayerAccount>>() {}.type
                 dataFile.reader().use {
@@ -62,11 +72,20 @@ class JsonDatabaseManager : DatabaseManager {
             } else {
                 AcctVelocity.plugin.logger.info("[Database] No existing JSON file found. A new one will be created.")
             }
-            true
+
+            if (bannedIpsFile.exists() && bannedIpsFile.length() > 0) {
+                val type = object : TypeToken<ConcurrentHashMap<String, BannedIpInfo>>() {}.type
+                bannedIpsFile.reader().use {
+                    bannedIps = gson.fromJson(it, type) ?: ConcurrentHashMap()
+                }
+                AcctVelocity.plugin.logger.info("[Database] Loaded ${bannedIps.size} permanently banned IPs from JSON.")
+            }
+
+            return true
         } catch (e: Exception) {
             AcctVelocity.plugin.logger.severe("[Database] Error loading JSON database: ${e.message}")
             e.printStackTrace()
-            false
+            return false
         }
     }
 
@@ -80,6 +99,9 @@ class JsonDatabaseManager : DatabaseManager {
             try {
                 dataFile.writer().use {
                     gson.toJson(database, it)
+                }
+                bannedIpsFile.writer().use {
+                    gson.toJson(bannedIps, it)
                 }
             } catch (e: Exception) {
                 AcctVelocity.plugin.logger.severe("[Database] Could not save JSON database: ${e.message}")
@@ -202,4 +224,21 @@ class JsonDatabaseManager : DatabaseManager {
 
     override fun getXuid(uuid: UUID): String? = getAccount(uuid)?.xuid
     override fun getXuid(playerName: String): String? = getAccount(playerName)?.xuid
+
+    override fun loadPermanentBans(): Set<String> {
+        return bannedIps.keys.toSet()
+    }
+
+    override fun permanentlyBanIp(ipAddress: String, reason: String) {
+        bannedIps[ipAddress] = BannedIpInfo(reason, System.currentTimeMillis())
+        saveAll()
+    }
+
+    override fun unbanIp(ipAddress: String): Boolean {
+        val existed = bannedIps.remove(ipAddress) != null
+        if (existed) {
+            saveAll()
+        }
+        return existed
+    }
 }

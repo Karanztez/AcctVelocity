@@ -21,3 +21,34 @@ discord:
   language: th
 
 proxy-secret: "YOUR_SECRET_KEY_HERE"
+
+# Anti-Bot System Configuration
+anti-bot:
+  # เปิด/ปิด ระบบป้องกันบอทโดยรวม
+  enabled: true
+
+  # --- ระดับที่ 1: การเตือน (Kick) ---
+  # จำนวนการเชื่อมต่อสูงสุดที่อนุญาตจาก IP เดียวกันในช่วงเวลาสั้นๆ
+  rate-limit: 3
+  # ช่วงเวลาที่จะใช้นับการเชื่อมต่อ (หน่วยเป็นวินาที)
+  rate-limit-window-seconds: 5
+
+  # --- ระดับที่ 2: การแบนชั่วคราว ---
+  temp-ban:
+    # เปิด/ปิด ระบบแบนชั่วคราว
+    enabled: true
+    # จำนวนครั้งที่ต้องโดนเตือน (Kick) ก่อนที่จะถูกแบนชั่วคราว
+    strikes-for-temp-ban: 5
+    # กรอบเวลาที่จะใช้นับจำนวนการเตือน (หน่วยเป็นนาที)
+    strike-window-minutes: 1
+    # ระยะเวลาที่จะแบน (หน่วยเป็นนาที)
+    ban-duration-minutes: 15
+
+  # --- ระดับที่ 3: การแบนถาวร ---
+  permanent-ban:
+    # เปิด/ปิด ระบบแบนถาวร
+    enabled: true
+    # จำนวนครั้งที่ต้องโดน "แบนชั่วคราว" ก่อนที่จะถูกแบนถาวร
+    strikes-for-permaban: 3
+    # กรอบเวลาที่จะใช้นับจำนวนการแบนชั่วคราว (หน่วยเป็นชั่วโมง)
+    permaban-strike-window-hours: 24

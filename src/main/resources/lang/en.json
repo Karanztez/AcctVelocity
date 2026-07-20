@@ -7,5 +7,8 @@
   "leave_message_color": "#FF0000",
   "leave_message_with_reason_title": "{player} was disconnected!",
   "leave_message_with_reason_description": "Reason: {reason}",
-  "leave_message_with_reason_color": "#FFA500"
+  "leave_message_with_reason_color": "#FFA500",
+  "antibot_kick_message": "Too many connections, please try again in a few moments.",
+  "antibot_tempban_message": "You have been temporarily banned for suspicious activity.",
+  "antibot_permaban_message": "You have been permanently banned for suspicious activity."
 }

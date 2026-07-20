@@ -82,6 +82,12 @@ class JoinListener(
     }
 
     private fun sendProxyAuthData(player: Player) {
+        // Check if the plugin is fully initialized before proceeding
+        if (!AcctVelocity.isPluginInitialized() || !AcctVelocity.isDbManagerInitialized()) {
+            logger.warning("[ProxyAuth] Plugin not fully initialized. Skipping auth data for ${player.username}.")
+            return
+        }
+
         val secret = AcctVelocity.plugin.mainConfig.proxySecret
         if (secret.isBlank() || secret == "YOUR_SECRET_KEY_HERE") {
             logger.severe("[ProxyAuth] Proxy secret is not configured! This is a critical security risk.")
@@ -132,6 +138,12 @@ class JoinListener(
 
     @Subscribe
     fun onDisconnect(event: DisconnectEvent) {
+        // Check if the session manager is initialized before trying to access its properties.
+        // This is the safest check to prevent crashes during startup/shutdown.
+        if (!AcctVelocity.isSessionManagerInitialized()) {
+            return
+        }
+
         val player = event.player
         val reason = kickReasons.remove(player.uniqueId)
 
