@@ -3,8 +3,6 @@ package acct.listeners
 import acct.AcctVelocity
 import acct.database.DatabaseManager
 import acct.manager.DiscordManager
-import com.google.common.io.ByteArrayDataOutput
-import com.google.common.io.ByteStreams
 import com.velocitypowered.api.event.Subscribe
 import com.velocitypowered.api.event.connection.DisconnectEvent
 import com.velocitypowered.api.event.player.KickedFromServerEvent
@@ -13,7 +11,7 @@ import com.velocitypowered.api.proxy.Player
 import com.velocitypowered.api.proxy.ProxyServer
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import org.geysermc.floodgate.api.FloodgateApi
-import java.security.MessageDigest
+import acct.security.PluginMessageSigner
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
@@ -31,6 +29,10 @@ class JoinListener(
     @Subscribe
     fun onServerConnect(event: ServerPostConnectEvent) {
         val player = event.player
+
+        if (event.previousServer == null && AcctVelocity.plugin.isProxyCommandListenerReady()) {
+            AcctVelocity.plugin.proxyCommandListener.setCommandBlocked(player.uniqueId, true)
+        }
 
         // --- IMPORTANT: Send ProxyAuthData immediately ---
         sendProxyAuthData(player)
@@ -56,7 +58,7 @@ class JoinListener(
             val floodgate = FloodgateApi.getInstance()
             if (floodgate.isFloodgatePlayer(player.uniqueId)) {
                 val fPlayer = floodgate.getPlayer(player.uniqueId)
-                val xuid = fPlayer.xuid
+                val xuid = fPlayer.xuid.toString()
                 val os = fPlayer.deviceOs.name
 
                 // Async DB write
@@ -89,42 +91,31 @@ class JoinListener(
         }
 
         val secret = AcctVelocity.plugin.mainConfig.proxySecret
-        if (secret.isBlank() || secret == "YOUR_SECRET_KEY_HERE") {
+        if (!PluginMessageSigner.isSecretConfigured(secret)) {
             logger.severe("[ProxyAuth] Proxy secret is not configured! This is a critical security risk.")
             return
         }
 
-        val out: ByteArrayDataOutput = ByteStreams.newDataOutput()
-        val timestamp = System.currentTimeMillis()
-        val signature = createSignature(player.uniqueId, timestamp, secret)
-
-        out.writeUTF("ProxyAuth")
-        out.writeUTF(player.uniqueId.toString())
-        out.writeLong(timestamp)
-        out.writeUTF(signature)
-
+        val payload = PluginMessageSigner.writeSigned(secret, "ProxyAuth", player.uniqueId.toString())
         player.currentServer.ifPresent { server ->
-            server.sendPluginMessage(AcctVelocity.API_CHANNEL, out.toByteArray())
+            server.sendPluginMessage(AcctVelocity.API_CHANNEL, payload)
             logger.info("[ProxyAuth] Sent authentication token for ${player.username} to ${server.serverInfo.name}.")
         }
     }
 
-    private fun createSignature(uuid: UUID, timestamp: Long, secret: String): String {
-        val data = "$uuid$timestamp$secret"
-        val digest = MessageDigest.getInstance("SHA-256")
-        val hash = digest.digest(data.toByteArray(Charsets.UTF_8))
-        return hash.joinToString("") { "%02x".format(it) }
-    }
-
     private fun sendBedrockSyncData(player: Player, xuid: String, os: String) {
-        val out: ByteArrayDataOutput = ByteStreams.newDataOutput()
-        out.writeUTF("SyncBedrockData")
-        out.writeUTF(player.uniqueId.toString())
-        out.writeUTF(xuid)
-        out.writeUTF(os)
+        val secret = AcctVelocity.plugin.mainConfig.proxySecret
+        if (!PluginMessageSigner.isSecretConfigured(secret)) return
 
+        val payload = PluginMessageSigner.writeSigned(
+            secret,
+            "SyncBedrockData",
+            player.uniqueId.toString(),
+            xuid,
+            os
+        )
         player.currentServer.ifPresent { server ->
-            server.sendPluginMessage(AcctVelocity.API_CHANNEL, out.toByteArray())
+            server.sendPluginMessage(AcctVelocity.API_CHANNEL, payload)
         }
     }
 
@@ -147,7 +138,11 @@ class JoinListener(
         val player = event.player
         val reason = kickReasons.remove(player.uniqueId)
 
-        AcctVelocity.plugin.authenticatedSessions.invalidate(player.uniqueId)
+        if (AcctVelocity.plugin.isProxyCommandListenerReady()) {
+            AcctVelocity.plugin.proxyCommandListener.clear(player.uniqueId)
+        } else {
+            AcctVelocity.plugin.authenticatedSessions.invalidate(player.uniqueId)
+        }
         logger.info("Player ${player.username} left the network (Reason: ${reason ?: "Logged out"}). Session invalidated.")
 
         discordManager?.sendLeaveMessage(player.username, player.uniqueId, reason)
@@ -155,14 +150,13 @@ class JoinListener(
     }
 
     private fun sendNetworkLeaveSignal(playerUuid: UUID) {
-        val out: ByteArrayDataOutput = ByteStreams.newDataOutput()
-        out.writeUTF("PlayerNetworkLeave")
-        out.writeUTF(playerUuid.toString())
+        val secret = AcctVelocity.plugin.mainConfig.proxySecret
+        if (!PluginMessageSigner.isSecretConfigured(secret)) return
 
-        // Try to send to a lobby, or any available server as a fallback
-        val targetServer = proxy.getServer("lobby").orElse(null)
-            ?: proxy.allServers.firstOrNull()
-
-        targetServer?.sendPluginMessage(AcctVelocity.API_CHANNEL, out.toByteArray())
+        val payload = PluginMessageSigner.writeSigned(secret, "PlayerNetworkLeave", playerUuid.toString())
+        val targets = proxy.allServers.filter { it.playersConnected.isNotEmpty() }.ifEmpty {
+            listOfNotNull(proxy.getServer("lobby").orElse(null) ?: proxy.allServers.firstOrNull())
+        }
+        targets.forEach { it.sendPluginMessage(AcctVelocity.API_CHANNEL, payload) }
     }
 }

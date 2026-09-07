@@ -1,6 +1,6 @@
 package acct.database
 
-import AcctAPI.api.PlayerAccount
+import acct.api.PlayerAccount
 import acct.AcctVelocity
 import acct.DatabaseConfig
 import com.mongodb.ConnectionString
@@ -23,6 +23,7 @@ class MongoDbDatabaseManager : DatabaseManager {
     private lateinit var mongoClient: MongoClient
     private lateinit var accountsCollection: MongoCollection<Document>
     private lateinit var bannedIpsCollection: MongoCollection<Document>
+    private lateinit var spamBanCollection: MongoCollection<Document>
 
 
     override fun connect(config: Any): Boolean {
@@ -42,6 +43,7 @@ class MongoDbDatabaseManager : DatabaseManager {
             
             accountsCollection = database.getCollection("Account")
             bannedIpsCollection = database.getCollection("BannedIPs")
+            spamBanCollection = database.getCollection("SpamBan")
 
 
             // สร้าง Index เพื่อความเร็วในการค้นหา
@@ -290,5 +292,33 @@ class MongoDbDatabaseManager : DatabaseManager {
     override fun unbanIp(ipAddress: String): Boolean {
         val result = bannedIpsCollection.deleteOne(Filters.eq("ip", ipAddress))
         return result.deletedCount > 0
+    }
+
+    override fun saveSpamBan(name: String, uuid: String, ip: String, expiresAt: Long) {
+        val doc = Document("uuid", uuid)
+            .append("name", name.lowercase())
+            .append("ip", ip)
+            .append("expiresAt", expiresAt)
+        spamBanCollection.updateOne(
+            Filters.eq("uuid", uuid),
+            Document("\$set", doc),
+            com.mongodb.client.model.UpdateOptions().upsert(true)
+        )
+    }
+
+    override fun clearSpamBanByName(name: String): Boolean {
+        val result = spamBanCollection.deleteMany(Filters.eq("name", name.lowercase()))
+        return result.deletedCount > 0
+    }
+
+    override fun loadSpamBans(): List<SpamBanRecord> {
+        val now = System.currentTimeMillis()
+        return spamBanCollection.find(Filters.gt("expiresAt", now)).mapNotNull { doc ->
+            val uuid = doc.getString("uuid") ?: return@mapNotNull null
+            val n = doc.getString("name") ?: return@mapNotNull null
+            val ip = doc.getString("ip") ?: return@mapNotNull null
+            val exp = doc.getLong("expiresAt") ?: return@mapNotNull null
+            SpamBanRecord(uuid, n, ip, exp)
+        }.toList()
     }
 }

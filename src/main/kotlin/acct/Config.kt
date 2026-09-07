@@ -14,6 +14,8 @@ data class MainConfig(
     val discord: DiscordConfig = DiscordConfig(),
     @SerializedName("proxy-secret")
     val proxySecret: String = "",
+    @SerializedName("allowed-pre-login-commands")
+    val allowedPreLoginCommands: List<String>? = listOf("login", "l", "register", "reg"),
     @SerializedName("anti-bot")
     val antiBot: AntiBotConfig = AntiBotConfig()
 )
@@ -59,7 +61,7 @@ data class PermanentBanConfig(
 // --- Database Configuration ---
 
 data class DatabaseConfig(
-    val type: DatabaseType = DatabaseType.JSON,
+    val type: DatabaseType = DatabaseType.SQLITE,
     val mysql: MySqlConfig = MySqlConfig(),
     val mongodb: MongoDbConfig = MongoDbConfig(),
     val sqlite: SqliteConfig = SqliteConfig()
@@ -134,7 +136,9 @@ data class LangConfig(
     @SerializedName("antibot_tempban_message")
     val antibotTempbanMessage: String = "You have been temporarily banned for suspicious activity.",
     @SerializedName("antibot_permaban_message")
-    val antibotPermabanMessage: String = "You have been permanently banned for suspicious activity."
+    val antibotPermabanMessage: String = "You have been permanently banned for suspicious activity.",
+    @SerializedName("spam_ip_kick_message")
+    val spamIpKickMessage: String = "This IP is spam-banned. Try again later."
 )
 
 // --- Config Loading Utility ---

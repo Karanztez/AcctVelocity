@@ -1,5 +1,5 @@
 database:
-  type: MONGODB
+  type: SQLITE
   mysql:
     host: localhost
     port: 3306
@@ -20,7 +20,15 @@ discord:
   channel-id: YOUR_CHANNEL_ID_HERE
   language: th
 
+# Must match paper/src/main/resources/config.yml → proxy-secret on every AcctMN backend
 proxy-secret: "YOUR_SECRET_KEY_HERE"
+
+# Proxy commands allowed before AcctMN login (no leading slash)
+allowed-pre-login-commands:
+  - login
+  - l
+  - register
+  - reg
 
 # Anti-Bot System Configuration
 anti-bot:

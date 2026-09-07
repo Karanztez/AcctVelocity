@@ -10,5 +10,6 @@
   "leave_message_with_reason_color": "#FFA500",
   "antibot_kick_message": "Too many connections, please try again in a few moments.",
   "antibot_tempban_message": "You have been temporarily banned for suspicious activity.",
-  "antibot_permaban_message": "You have been permanently banned for suspicious activity."
+  "antibot_permaban_message": "You have been permanently banned for suspicious activity.",
+  "spam_ip_kick_message": "This IP is spam-banned. Try again later."
 }

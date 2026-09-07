@@ -1,0 +1,38 @@
+[versions]
+kotlin = "2.4.0"
+velocity = "4.1.0-SNAPSHOT"
+shadow = "9.4.2"
+run-task = "3.0.2"
+mongodb = "5.1.2"
+bcrypt = "0.10.2"
+hikaricp = "5.1.0"
+mysql-connector = "8.4.0"
+sqlite-jdbc = "3.46.0.0"
+caffeine = "3.1.8"
+jda = "6.5.0"
+floodgate = "2.2.5-SNAPSHOT"
+gson = "2.10.1"
+kotlinx-coroutines = "1.8.1"
+skinsrestorer = "15.12.4"
+idea-ext = "1.1.8"
+
+[libraries]
+kotlin-stdlib = { module = "org.jetbrains.kotlin:kotlin-stdlib-jdk8", version.ref = "kotlin" }
+velocity-api = { module = "com.velocitypowered:velocity-api", version.ref = "velocity" }
+mongodb-driver = { module = "org.mongodb:mongodb-driver-sync", version.ref = "mongodb" }
+bcrypt = { module = "at.favre.lib:bcrypt", version.ref = "bcrypt" }
+hikaricp = { module = "com.zaxxer:HikariCP", version.ref = "hikaricp" }
+mysql-connector = { module = "com.mysql:mysql-connector-j", version.ref = "mysql-connector" }
+sqlite-jdbc = { module = "org.xerial:sqlite-jdbc", version.ref = "sqlite-jdbc" }
+caffeine = { module = "com.github.ben-manes.caffeine:caffeine", version.ref = "caffeine" }
+jda = { module = "net.dv8tion:JDA", version.ref = "jda" }
+floodgate-api = { module = "org.geysermc.floodgate:api", version.ref = "floodgate" }
+gson = { module = "com.google.code.gson:gson", version.ref = "gson" }
+kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "kotlinx-coroutines" }
+skinsrestorer-api = { module = "net.skinsrestorer:skinsrestorer-api", version.ref = "skinsrestorer" }
+
+[plugins]
+kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
+shadow = { id = "com.gradleup.shadow", version.ref = "shadow" }
+run-velocity = { id = "xyz.jpenilla.run-velocity", version.ref = "run-task" }
+idea-ext = { id = "org.jetbrains.gradle.plugin.idea-ext", version.ref = "idea-ext" }

@@ -1,13 +1,12 @@
 package acct
 
-import AcctAPI.AcctAPI
 import acct.database.DatabaseManager
-import acct.database.JsonDatabaseManager
 import acct.database.MongoDbDatabaseManager
 import acct.database.SqlDatabaseManager
 import acct.handler.VelocityApiHandler
 import acct.listeners.*
 import acct.manager.AntiBotManager
+import acct.manager.SpamIpManager
 import acct.manager.DiscordManager
 import acct.manager.SkinBridgeManager
 import com.google.common.cache.Cache
@@ -30,8 +29,9 @@ import java.util.logging.Logger
 @Plugin(
     id = "acctvelocity",
     name = "AcctVelocity",
-    version = "1.3.0",
-    authors = ["Karanztez"]
+    version = "1.0.5",
+    authors = ["GordyX"],
+    description = "Velocity companion for AcctMN"
 )
 class AcctVelocity @Inject constructor(
     val server: ProxyServer,
@@ -62,8 +62,15 @@ class AcctVelocity @Inject constructor(
         private set
 
     private var discordManager: DiscordManager? = null
-    private lateinit var apiHandler: VelocityApiHandler
+    lateinit var apiHandler: VelocityApiHandler
+        private set
+    lateinit var proxyCommandListener: ProxyCommandListener
+        private set
+
+    fun isProxyCommandListenerReady(): Boolean = this::proxyCommandListener.isInitialized
     var antiBotManager: AntiBotManager? = null
+        private set
+    lateinit var spamIpManager: SpamIpManager
         private set
     val gson: Gson = GsonBuilder().setPrettyPrinting().create()
 
@@ -72,8 +79,8 @@ class AcctVelocity @Inject constructor(
         plugin = this
 
         logger.info("----------------------------------------")
-        logger.info("   AcctVelocity v1.3.0 - Initializing   ")
-        logger.info("   Advanced Anti-Bot & Security System  ")
+        logger.info("   AcctVelocity v${projectVersion()} - Initializing")
+        logger.info("   Companion proxy plugin for AcctMN    ")
         logger.info("----------------------------------------")
 
         // 1. Load configurations
@@ -101,6 +108,10 @@ class AcctVelocity @Inject constructor(
         } else {
             logger.info("[Anti-Bot] System is disabled.")
         }
+
+        spamIpManager = SpamIpManager(dbManager)
+        spamIpManager.load()
+        server.eventManager.register(this, SpamIpListener(this))
         
         // 5. Delay connection to external APIs (SkinsRestorer)
         val initSkinBridgeTask = Runnable { SkinBridgeManager.init() }
@@ -108,11 +119,12 @@ class AcctVelocity @Inject constructor(
             .delay(5, TimeUnit.SECONDS)
             .schedule()
 
-        // 6. Set up API Handler for legacy support
+        // 6. Set up API + command blocking for AcctMN Paper backends
         apiHandler = VelocityApiHandler(server)
-        AcctAPI.setHandler(apiHandler)
+        proxyCommandListener = ProxyCommandListener(this)
         server.channelRegistrar.register(API_CHANNEL)
-        logger.info("[Network] Plugin Channel registered for legacy API: ${API_CHANNEL.id}")
+        server.eventManager.register(this, proxyCommandListener)
+        logger.info("[Network] Plugin Channel registered for AcctMN: ${API_CHANNEL.id}")
 
         // 7. Start Discord Integration
         if (mainConfig.discord.enabled) {
@@ -133,17 +145,22 @@ class AcctVelocity @Inject constructor(
         server.eventManager.register(this, ApiResultListener()) // For legacy support
         server.eventManager.register(this, SkinListener(dbManager)) // Skin syncing system
 
-        logger.info("SUCCESS: AcctVelocity v1.3.0 is now ONLINE.")
+        logger.info("SUCCESS: AcctVelocity v${projectVersion()} is now ONLINE.")
     }
 
     private fun initializeDatabase(): Boolean {
-        dbManager = when (mainConfig.database.type) {
-            DatabaseType.JSON -> JsonDatabaseManager()
-            DatabaseType.MONGODB -> MongoDbDatabaseManager()
-            DatabaseType.MYSQL, DatabaseType.SQLITE -> SqlDatabaseManager()
+        val dbConfig = if (mainConfig.database.type == DatabaseType.JSON) {
+            logger.warning("[Database] JSON storage was removed. Using SQLITE instead.")
+            mainConfig.database.copy(type = DatabaseType.SQLITE)
+        } else {
+            mainConfig.database
         }
-        logger.info("[Database] Using ${mainConfig.database.type} driver.")
-        return dbManager.connect(mainConfig.database)
+        dbManager = when (dbConfig.type) {
+            DatabaseType.MONGODB -> MongoDbDatabaseManager()
+            DatabaseType.MYSQL, DatabaseType.SQLITE, DatabaseType.JSON -> SqlDatabaseManager()
+        }
+        logger.info("[Database] Using ${dbConfig.type} driver.")
+        return dbManager.connect(dbConfig)
     }
 
     @Subscribe
@@ -158,10 +175,19 @@ class AcctVelocity @Inject constructor(
         // Shutdown Discord Bot
         discordManager?.stop()
 
-        // Shutdown legacy API
-        AcctAPI.shutdown()
+        if (this::apiHandler.isInitialized) {
+            apiHandler.shutdown()
+        }
 
         logger.info("AcctVelocity has been safely disabled.")
+    }
+
+    private fun projectVersion(): String {
+        return try {
+            BuildConstants.VERSION
+        } catch (_: Throwable) {
+            "1.0.5"
+        }
     }
 
     private fun loadConfigs(): Boolean {

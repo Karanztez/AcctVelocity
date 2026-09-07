@@ -1,13 +1,13 @@
 package acct.database
 
-import AcctAPI.api.PlayerAccount
+import acct.api.PlayerAccount
 import com.velocitypowered.api.proxy.Player
 import java.util.Optional
 import java.util.UUID
 
 /**
  * Interface สำหรับจัดการข้อมูลบน Velocity (Virtual Bridge Mode)
- * อัปเกรดรองรับ AcctAPI v1.0.8 และระบบ Bedrock (XUID)
+ * ข้อมูลบัญชีที่ส่งผ่านช่อง `acct:api` ของ AcctMN (รวม XUID)
  * * หมายเหตุ: เนื่องจาก Velocity ไม่ได้ใช้ Database โดยตรง
  * Implementation ของคลาสนี้จะเป็นการส่ง Plugin Message ไปถาม Spigot แทน
  */
@@ -125,4 +125,15 @@ interface DatabaseManager {
      * @return `true` if the IP was found and unbanned, `false` otherwise.
      */
     fun unbanIp(ipAddress: String): Boolean
+
+    fun saveSpamBan(name: String, uuid: String, ip: String, expiresAt: Long)
+    fun clearSpamBanByName(name: String): Boolean
+    fun loadSpamBans(): List<SpamBanRecord>
 }
+
+data class SpamBanRecord(
+    val uuid: String,
+    val name: String,
+    val ip: String,
+    val expiresAt: Long
+)

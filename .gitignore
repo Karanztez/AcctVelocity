@@ -2,3 +2,25 @@
 /.gradle/
 /build/
 /build/classes/java/main/
+
+# --- machine-wipe backup ignores ---
+node_modules/
+.venv/
+venv/
+__pycache__/
+.gradle/
+build/
+dist/
+.kotlin/
+bin/
+out/
+target/
+*.log
+*.log.gz
+mcps/
+.DS_Store
+Thumbs.db
+*.class
+.env
+.env.*
+!.env.example

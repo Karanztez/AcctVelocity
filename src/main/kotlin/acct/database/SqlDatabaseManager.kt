@@ -1,6 +1,6 @@
 package acct.database
 
-import AcctAPI.api.PlayerAccount
+import acct.api.PlayerAccount
 import acct.AcctVelocity
 import acct.DatabaseConfig
 import acct.DatabaseType
@@ -79,6 +79,17 @@ class SqlDatabaseManager : DatabaseManager {
             )
         """.trimIndent()
         execute(createBannedIpsTableQuery)
+
+        execute(
+            """
+            CREATE TABLE IF NOT EXISTS SpamBan (
+                uuid VARCHAR(36) PRIMARY KEY,
+                name VARCHAR(16) NOT NULL,
+                ip VARCHAR(45) NOT NULL,
+                expiresAt BIGINT NOT NULL
+            )
+            """.trimIndent()
+        )
 
         checkAndAlterTable()
     }
@@ -350,5 +361,41 @@ class SqlDatabaseManager : DatabaseManager {
             AcctVelocity.plugin.logger.severe("[Database] Failed to execute unban query: ${e.message}")
         }
         return result > 0
+    }
+
+    override fun saveSpamBan(name: String, uuid: String, ip: String, expiresAt: Long) {
+        val sql = if (dataSource?.jdbcUrl?.contains("sqlite") == true) {
+            "REPLACE INTO SpamBan (uuid, name, ip, expiresAt) VALUES (?, ?, ?, ?)"
+        } else {
+            "INSERT INTO SpamBan (uuid, name, ip, expiresAt) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE name = VALUES(name), ip = VALUES(ip), expiresAt = VALUES(expiresAt)"
+        }
+        execute(sql, uuid, name.lowercase(), ip, expiresAt)
+    }
+
+    override fun clearSpamBanByName(name: String): Boolean {
+        var result = 0
+        try {
+            getConnection().use { connection ->
+                connection.prepareStatement("DELETE FROM SpamBan WHERE LOWER(name) = LOWER(?)").use { statement ->
+                    statement.setString(1, name)
+                    result = statement.executeUpdate()
+                }
+            }
+        } catch (e: Exception) {
+            AcctVelocity.plugin.logger.severe("[Database] Failed to clear spam ban: ${e.message}")
+        }
+        return result > 0
+    }
+
+    override fun loadSpamBans(): List<SpamBanRecord> {
+        val now = System.currentTimeMillis()
+        return queryList("SELECT uuid, name, ip, expiresAt FROM SpamBan WHERE expiresAt > ?", now) { rs ->
+            SpamBanRecord(
+                rs.getString("uuid"),
+                rs.getString("name"),
+                rs.getString("ip"),
+                rs.getLong("expiresAt")
+            )
+        }
     }
 }

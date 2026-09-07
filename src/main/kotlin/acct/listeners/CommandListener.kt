@@ -1,6 +1,7 @@
 package acct.listeners
 
 import acct.AcctVelocity
+import acct.security.PluginMessageSigner
 import com.velocitypowered.api.command.SimpleCommand
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.format.NamedTextColor
@@ -18,7 +19,7 @@ class CommandListener(private val acct: AcctVelocity) : SimpleCommand {
 
         when (args[0].lowercase()) {
             "unbanip" -> handleUnbanIp(sender, args)
-            // Add other subcommands here in the future
+            "unspam" -> handleUnspam(sender, args)
             else -> sender.sendMessage(Component.text("Unknown subcommand: ${args[0]}", NamedTextColor.RED))
         }
     }
@@ -50,8 +51,41 @@ class CommandListener(private val acct: AcctVelocity) : SimpleCommand {
     override fun suggest(invocation: SimpleCommand.Invocation): List<String> {
         val args = invocation.arguments()
         if (args.isEmpty() || args.size == 1) {
-            return listOf("unbanip").filter { it.startsWith(args.getOrElse(0) { "" }, ignoreCase = true) }
+            return listOf("unbanip", "unspam").filter { it.startsWith(args.getOrElse(0) { "" }, ignoreCase = true) }
+        }
+        if (args.size == 2 && args[0].equals("unspam", ignoreCase = true)) {
+            val prefix = args[1].lowercase()
+            return acct.server.allPlayers.map { it.username }.filter { it.lowercase().startsWith(prefix) }
         }
         return emptyList()
+    }
+
+    private fun handleUnspam(sender: com.velocitypowered.api.command.CommandSource, args: Array<String>) {
+        if (!sender.hasPermission("acct.admin.unspam") && !sender.hasPermission("acct.admin.unbanip")) {
+            sender.sendMessage(Component.text("You do not have permission to use this command.", NamedTextColor.RED))
+            return
+        }
+        if (args.size < 2) {
+            sender.sendMessage(Component.text("Usage: /acct unspam <player>", NamedTextColor.RED))
+            return
+        }
+        val name = args[1]
+        val cleared = acct.spamIpManager.unban(name)
+        broadcastUnspam(name)
+        if (cleared) {
+            sender.sendMessage(Component.text("Unspam: $name", NamedTextColor.GREEN))
+        } else {
+            sender.sendMessage(Component.text("No local spam ban for $name. Asked all backends to clear anyway.", NamedTextColor.YELLOW))
+        }
+        acct.logger.info("Spam ban lift requested for $name by $sender")
+    }
+
+    private fun broadcastUnspam(name: String) {
+        val secret = acct.mainConfig.proxySecret
+        if (!PluginMessageSigner.isSecretConfigured(secret)) return
+        val payload = PluginMessageSigner.writeSigned(secret, "SpamIpUnban", name)
+        acct.server.allServers.filter { it.playersConnected.isNotEmpty() }.forEach { server ->
+            server.sendPluginMessage(AcctVelocity.API_CHANNEL, payload)
+        }
     }
 }

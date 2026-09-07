@@ -1,14 +1,18 @@
 {
-  "id": "acct",
+  "id": "acctvelocity",
   "name": "AcctVelocity",
   "version": "${version}",
   "main": "acct.AcctVelocity",
   "authors": [
-    "kr"
+    "GordyX"
   ],
   "dependencies": [
     {
       "id": "skinsrestorer",
+      "optional": true
+    },
+    {
+      "id": "floodgate",
       "optional": true
     }
   ]
